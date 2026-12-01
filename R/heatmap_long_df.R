@@ -589,10 +589,18 @@ heatmap_long_df <- function(df,
 
     if ("color" %in% featuregroup_style) {
       marker_df <- dplyr::distinct(df, !!rlang::sym(features), !!rlang::sym(featuregroup))
-      color_conv <- colrr::col_pal(featuregroup_col_pal, n = marker_df[[featuregroup]], return = "char")
-      marker_df$color <- color_conv[marker_df[[featuregroup]]]
+      fct_lvls <- NULL
+      if (!is.null(names(featuregroup_col_pal))) {
+        fct_lvls <- names(featuregroup_col_pal)
+      }
+      if (is.null(fct_lvls)) {
+        fct_lvls <- levels(marker_df[[featuregroup]])
+      }
+      color_conv <- colrr::make_col_pal(col_vec = featuregroup_col_pal, fct_lvls = fct_lvls, col_pal_args = list(return = "c"))
+      # color_conv <- colrr::col_pal(featuregroup_col_pal, n = marker_df[[featuregroup]], return = "char")
+      marker_df$color <- color_conv[as.character(marker_df[[featuregroup]])]
+      #marker_df$color <- color_conv[marker_df[[featuregroup]]]
       colman <- stats::setNames(marker_df$color, marker_df[[featuregroup]])
-
 
       plot <- plot +
         ggplot2::geom_point(
