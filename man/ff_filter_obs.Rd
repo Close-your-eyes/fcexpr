@@ -19,9 +19,10 @@ ff_filter_obs(
 
 \item{channels}{channels to use for filtering, goes into ff_get_channels}
 
-\item{channels_select}{select channels from filtering? (remove other)}
+\item{channels_select}{select channels and remove other}
 
-\item{limits}{absolute limits for filtering}
+\item{limits}{numeric pair of absolute limits applied to all selected channels,
+or a named list of numeric pairs with names matching the selected channel names}
 
 \item{limits_include}{or >=}
 

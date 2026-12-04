@@ -4,8 +4,9 @@
 #'
 #' @param ff flow frame or list of such
 #' @param channels channels to use for filtering, goes into ff_get_channels
-#' @param channels_select select channels from filtering? (remove other)
-#' @param limits absolute limits for filtering
+#' @param channels_select select channels and remove other
+#' @param limits numeric pair of absolute limits applied to all selected channels,
+#'   or a named list of numeric pairs with names matching the selected channel names
 #' @param limits_include > or >=
 #' @param quantiles quantiles to use for filtering (relative by channel and ff)
 #'
@@ -33,15 +34,34 @@ ff_filter_obs <- function(ff,
     ff <- list(ff)
   }
 
-  compareMin <- if (limits_include[which.min(limits)]) `>=` else `>`
-  compareMax <- if (limits_include[which.max(limits)]) `<=` else `<`
+  valid_limits <- function(x) {
+    is.numeric(x) && is.null(dim(x)) && length(x) == 2L && !anyNA(x)
+  }
+  if (is.list(limits)) {
+    if (is.null(names(limits)) || anyNA(names(limits)) ||
+        any(!nzchar(names(limits))) || anyDuplicated(names(limits))) {
+      stop("`limits` must have unique, non-empty channel names.", call. = FALSE)
+    }
+    if (!all(vapply(limits, valid_limits, logical(1)))) {
+      stop("Each element of `limits` must be a numeric pair without missing values.", call. = FALSE)
+    }
+  } else if (!valid_limits(limits)) {
+    stop("`limits` must be a numeric pair or a named list of numeric pairs.", call. = FALSE)
+  }
 
   summary <- purrr::map_dfr(ff, ~ data.frame(n_before = nrow(.x@exprs)), .id = "ff")
 
   ff <- purrr::map(ff, function(f) {
     chann <- ff_get_channels(ff = f, channels = channels)
+    if (is.list(limits) && !setequal(names(limits), unname(chann))) {
+      stop("Names of `limits` must match the selected channel names.", call. = FALSE)
+    }
     for (i in chann) {
-      f@exprs <- f@exprs[which(compareMin(f@exprs[, i], min(limits)) & compareMax(f@exprs[, i], max(limits))), ]
+      channel_limits <- if (is.list(limits)) limits[[i]] else limits
+      compareMin <- if (limits_include[which.min(channel_limits)]) `>=` else `>`
+      compareMax <- if (limits_include[which.max(channel_limits)]) `<=` else `<`
+      f@exprs <- f@exprs[which(compareMin(f@exprs[, i], min(channel_limits)) &
+                               compareMax(f@exprs[, i], max(channel_limits))), , drop = FALSE]
     }
 
     f@exprs <- brathering::quantile_filter2(
