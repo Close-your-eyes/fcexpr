@@ -60,7 +60,7 @@ prep_spill <- function(sp, comp_mat, max_match_dist = 1, skip_check = T, verbose
   # max_match_dist is the maximum allowed string distance between channel names for matching; channel names from FCCF always contain a "/" which is replaced by "_"
 
   original_colnames_sp <- colnames(sp)
-  colnames(sp) <- gsub("/", "_", colnames(sp))
+  #colnames(sp) <- gsub("/", "_", colnames(sp))
 
   rownames(sp) <- colnames(sp)
   if (!all(colnames(comp_mat) %in% colnames(sp))) {
