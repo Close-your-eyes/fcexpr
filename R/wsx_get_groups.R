@@ -25,9 +25,10 @@ wsx_get_groups <- function(ws,
     stop("filter_AllSamples has be TRUE or FALSE.")
   }
 
-  ws <- fcexpr:::check_ws(ws)
+  ws <- check_ws(ws)
   g <- sapply(xml2::xml_attrs(xml2::xml_children(xml2::xml_child(ws, "Groups"))), "[[", "name")
-  gs <- sapply(xml2::xml_child(xml2::xml_child(xml2::xml_children(xml2::xml_child(ws, "Groups")), "Group"), "SampleRefs"), function(x) unlist(xml2::xml_attrs(xml2::xml_children(x))))
+  gs <- lapply(xml2::xml_child(xml2::xml_child(xml2::xml_children(xml2::xml_child(ws, "Groups")), "Group"), "SampleRefs"),
+               function(x) unlist(xml2::xml_attrs(xml2::xml_children(x))))
   gr <- data.frame(FlowJoGroup = rep(g, lengths(gs)),
                    sampleID = unlist(gs))
 

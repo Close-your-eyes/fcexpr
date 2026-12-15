@@ -32,7 +32,7 @@ wsx_get_popstats_legacy <- function(ws,
   ## allow to pass mclapply
   lapply_fun <- match.fun(lapply_fun)
 
-  ws_raw <- ws
+  ws_raw <- if (inherits(ws, "xml_document")) list(ws) else ws
   ws <- check_ws(ws)
   group_df <- fcexpr:::get_group_df(ws, groups, invert_groups) #fcexpr:::
   samples <- fcexpr:::get_sample_nodes(ws, group_df) #fcexpr:::

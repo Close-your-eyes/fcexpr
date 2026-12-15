@@ -34,7 +34,7 @@ wsx_get_popstats2 <- function(ws,
                               strip_data = F) {
 
 
-  ws_raw <- ws
+  ws_raw <- if (inherits(ws, "xml_document")) list(ws) else ws
   ws <- check_ws(ws)
   group_df <- fcexpr:::get_group_df(ws, groups, invert_groups) #fcexpr:::
   samples <- fcexpr:::get_sample_nodes(ws, group_df) #fcexpr:::

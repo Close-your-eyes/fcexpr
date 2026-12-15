@@ -55,25 +55,39 @@ wsx_get_popstats <- function(ws,
                              strip_data = strip_data)
   },
   error = function(err) {
+    if (skip_legacy) {
+      stop(err)
+    }
     message("error in wsx_get_popstats2:")
     print(err)
     message("try legacy method.")
-    skip_legacy <- F
   })
 
   if (skip_legacy) {
     return(out)
   }
 
-  suppressMessages(expr = {
-    out_legacy <- wsx_get_popstats_legacy(ws = ws,
-                                          groups = groups,
-                                          invert_groups = invert_groups,
-                                          return_stats = return_stats,
-                                          strip_data = strip_data,
-                                          lapply_fun = lapply_fun,
-                                          ...)
+  out_legacy <- tryCatch(expr = {
+    suppressMessages(expr = {
+      wsx_get_popstats_legacy(ws = ws,
+                              groups = groups,
+                              invert_groups = invert_groups,
+                              return_stats = return_stats,
+                              strip_data = strip_data,
+                              lapply_fun = lapply_fun,
+                              ...)
+    })
+  },
+  error = function(err) {
+    message("error in wsx_get_popstats_legacy:")
+    print(err)
+    return(NULL)
   })
+
+  if (is.null(out_legacy)) {
+    return(NULL)
+  }
+
 
   res <- 1
   if (!is.null(out)) {
