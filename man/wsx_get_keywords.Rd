@@ -11,6 +11,7 @@ wsx_get_keywords(
   lapply_fun = lapply,
   samples = NULL,
   verbose = T,
+  key_by = c("FlowJoFileName", "sampleID"),
   ...
 )
 }

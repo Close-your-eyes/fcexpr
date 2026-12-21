@@ -17,35 +17,54 @@
 #' @examples
 wsx_get_sample_df_light <- function(ws) {
 
+  fcskeywords <- c("$DATE", "$FIL", "$TOT", "$ETIM", "$BTIM")
   paths <- wsx_get_fcs_paths(ws, split = F, filter_AllSamples = T)
-  kwlist <- wsx_get_keywords(ws, return = c("data.frame", "vector"), keywords = c("$DATE", "$FIL", "$TOT", "$ETIM", "$BTIM"))
+  paths$sampleID <- as.character(paths$sampleID)
 
-  fcs_ident <-
-    utils::stack(fcexpr:::get_fcs_identities(kwl = kwlist[["vec"]], allow_duplicates = T)) |>
-    dplyr::rename("identity" = values, "FlowJoFileName" = ind) |>
-    dplyr::mutate(FlowJoFileName = as.character(FlowJoFileName))
-  keys <-
-    kwlist[["df2"]] |>
-    dplyr::left_join(fcs_ident, by = "FlowJoFileName")
+  kwlist <- wsx_get_keywords(
+    ws,
+    return = c("data.frame", "vector"),
+    keywords = fcskeywords,
+    key_by = "sampleID"
+  )
 
-  sampledf <-
-    paths |>
-    dplyr::left_join(keys, by = c("FileName" = "FlowJoFileName")) |>
+  # Report missing metadata instead of silently omitting workspace samples.
+  kwl <- kwlist[["vec"]]
+  complete_keywords <- vapply(paths$sampleID, function(sample_id) {
+    sample_keywords <- kwl[[sample_id]]
+    all(fcskeywords %in% names(sample_keywords)) && all(!is.na(sample_keywords[fcskeywords]) & nzchar(trimws(sample_keywords[fcskeywords])))
+  }, logical(1))
+
+
+  if (any(!complete_keywords)) {
+    affected <- unique(paste0(paths$FileName[!complete_keywords], " (sampleID ", paths$sampleID[!complete_keywords], ")"))
+    stop("Missing or empty FCS identity keywords for workspace samples: ", paste(affected, collapse = ", "), ". Check their workspace keywords.", call. = FALSE)
+  }
+
+  fcs_ident <- tibble::enframe(
+    fcexpr:::get_fcs_identities(
+      kwl = kwl[unique(paths$sampleID)],
+      allow_duplicates = TRUE
+    ),
+    name = "sampleID",
+    value = "identity")
+
+  keys <- dplyr::left_join(kwlist[["df2"]], fcs_ident, by = "sampleID")
+
+  sampledf <- paths |>
+    dplyr::left_join(keys, by = "sampleID") |>
     dplyr::mutate(sampleID = as.numeric(sampleID)) |>
     dplyr::mutate(FileFolder = basename(dirname(FilePath)), .after = FilePath) |>
     dplyr::arrange(sampleID) |>
-    dplyr::rename("FlowJoFilePath" = FilePath, "FlowJoFileName" = FileName, "FlowJoFileFolder" = "FileFolder") |>
-    dplyr::filter(!is.na(`$FIL`))
+    dplyr::rename("FlowJoFilePath" = FilePath, "FlowJoFileName" = FileName, "FlowJoFileFolder" = FileFolder)
 
-  fil_summary <-
-    sampledf |>
-    dplyr::group_by(FlowJoGroup, `$FIL`) |>
-    tidyr::nest(.key = "sample_info") |>
+  fil_summary <- sampledf |>
+    tidyr::nest(.key = "sample_info", .by = c(FlowJoGroup, `$FIL`)) |>
     dplyr::rowwise() |>
     dplyr::mutate(FileNames = paste(sample_info$FlowJoFileName, collapse = ", ")) |>
     dplyr::mutate(n_samples = nrow(sample_info)) |>
     dplyr::mutate(n_TOT = length(unique(sample_info$`$TOT`))) |>
-    dplyr::mutate(n_folders = length(unique(sample_info$FlowJoFileFolder))) |>
+    dplyr::mutate(n_folders = length(unique(dirname(sample_info$FlowJoFilePath)))) |>
     dplyr::ungroup()
 
   return(list(sampledf = sampledf, summary = fil_summary))

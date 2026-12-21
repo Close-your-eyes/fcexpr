@@ -29,10 +29,13 @@ wsx_get_groups <- function(ws,
   g <- sapply(xml2::xml_attrs(xml2::xml_children(xml2::xml_child(ws, "Groups"))), "[[", "name")
   gs <- lapply(xml2::xml_child(xml2::xml_child(xml2::xml_children(xml2::xml_child(ws, "Groups")), "Group"), "SampleRefs"),
                function(x) unlist(xml2::xml_attrs(xml2::xml_children(x))))
-  gr <- data.frame(FlowJoGroup = rep(g, lengths(gs)),
-                   sampleID = unlist(gs))
 
-  if (filter_AllSamples) {
+  gr <- data.frame(
+    FlowJoGroup = as.character(rep(g, lengths(gs))),
+    sampleID = as.character(unlist(gs, use.names = FALSE)),
+    stringsAsFactors = FALSE)
+
+  if (filter_AllSamples && nrow(gr) > 0L) {
     gr <- do.call(rbind, lapply(split(gr, gr$sampleID), function(x) {
       if (nrow(x) > 1) {
         return(x[which(x$FlowJoGroup != "All Samples"),])
@@ -40,6 +43,18 @@ wsx_get_groups <- function(ws,
         return(x)
       }
     }))
+  }
+
+  # Preserve an empty table and the requested column types.
+  if (nrow(gr) == 0L) {
+    if (!is.null(collapse) && isTRUE(force_collapse)) {
+      if (collapse == "nest") {
+        return(tidyr::nest(gr, FlowJoGroup = FlowJoGroup))
+      } else if (collapse == "list") {
+        gr$FlowJoGroup <- I(vector("list", 0L))
+      }
+    }
+    return(gr)
   }
 
   if (!is.null(collapse) && (anyDuplicated(gr$sampleID) != 0 || force_collapse)) {

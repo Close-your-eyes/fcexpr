@@ -2,30 +2,23 @@
 % Please edit documentation in R/wsx_get_poppaths.R
 \name{wsx_get_poppaths}
 \alias{wsx_get_poppaths}
-\title{Obtain paths to populations/nodes/gates in a flowjo workspace}
+\title{Obtain paths to populations/nodes/gates in a FlowJo workspace}
 \usage{
-wsx_get_poppaths(ws, groups = NULL, collapse = T)
+wsx_get_poppaths(ws, groups = NULL, collapse = TRUE)
 }
 \arguments{
-\item{ws}{path to flowjo workspace or a parsed xml-document (xml2::read_xml(ws))}
+\item{ws}{Path to a FlowJo workspace or a parsed XML document.}
 
-\item{groups}{which groups in from flowjo workspace to consider}
+\item{groups}{FlowJo groups to include; NULL includes all available groups.}
 
-\item{collapse}{logical whether to collapse FileNames to a list column}
+\item{collapse}{Whether to collect sample metadata into list columns.}
 }
 \value{
-data frame
+A data frame. With collapse = FALSE, sampleID and the decoded
+FilePath identify each sample. With collapse = TRUE, FileName, sampleID,
+and FilePath are parallel list columns. An empty selection returns a
+zero-row data frame with the corresponding columns.
 }
 \description{
-Obtain paths to populations/nodes/gates in a flowjo workspace
-}
-\examples{
-\dontrun{
-pp <- wsx_get_poppaths(ws, collapse = F)
-# check which files have equal gating trees
-# and get the node (or path, or population) names
-pp <- pp |>
-dplyr::group_by(PopulationFullPath, Population, ws) |>
-dplyr::summarise(FileName = list(FileName), .groups = "drop")
-}
+Obtain paths to populations/nodes/gates in a FlowJo workspace
 }

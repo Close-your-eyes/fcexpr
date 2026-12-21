@@ -24,9 +24,9 @@ wsx_compMats_to_fcs <- function(ws,
                                 ...) {
   fcexpr:::.ensure_packages(c("flowCore", "lubridate"))
 
-  ws <- fcexpr:::check_ws(ws)
+  ws <- check_ws(ws)
 
-  ids <- wsx_get_groups(ws)
+  ids <- wsx_get_groups(ws, collapse = NULL)
   if (is.null(groups)) {
     groups <- unique(ids[,"FlowJoGroup", drop=T])
   }

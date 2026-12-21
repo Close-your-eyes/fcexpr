@@ -22,9 +22,9 @@ wsx_get_transformations <- function(ws,
 
   lapply_fun <- match.fun(lapply_fun)
 
-  ws <- fcexpr:::check_ws(ws)
+  ws <- check_ws(ws)
 
-  ids <- wsx_get_groups(ws)
+  ids <- wsx_get_groups(ws, collapse = NULL)
   if (is.null(groups)) {
     groups <- unique(ids[,"FlowJoGroup", drop=T])
   }
@@ -52,7 +52,8 @@ wsx_get_transformations <- function(ws,
   }, ...))
 
   if (group_filenames) {
-    trans_df <- dplyr::summarise(dplyr::group_by(trans_df, channel, transformation, transformation_pars), FileName = list(FileName), .groups = "drop")
+    trans_df <- dplyr::summarise(dplyr::group_by(trans_df, channel, transformation, transformation_pars),
+                                 FileName = list(FileName), .groups = "drop")
   }
 
   return(trans_df)

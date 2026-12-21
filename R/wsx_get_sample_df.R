@@ -33,12 +33,14 @@ wsx_get_sample_df <- function(ws,
     invert_samples = invert_samples
   )
 
-  smpl <- get_smpl_df(wsp = ws,
-                      groups = checked_in[["groups"]],
-                      invert_groups = F,
-                      samples = checked_in[["samples"]],
-                      invert_samples = F,
-                      FCS.file.folder = checked_in[["FCS.file.folder"]])
+  smpl <- get_smpl_df(
+    wsp = checked_in[["wsp"]],
+    groups = checked_in[["groups"]],
+    invert_groups = FALSE,
+    samples = checked_in[["samples"]],
+    invert_samples = FALSE,
+    FCS.file.folder = checked_in[["FCS.file.folder"]]
+  )
 
   return(smpl)
 }
@@ -54,43 +56,55 @@ check_wsp_for_samples_and_groups <- function(wsp,
 
   if (missing(wsp) || !methods::is(wsp, "character")) {stop("Please provide a vector of paths to flowjo workspaces.")}
 
-  wsp_data <- purrr::map(wsp, wsx_get_fcs_paths, split = F, filter_AllSamples = T)
+  # Preserve All Samples when explicitly included in the requested groups.
+  keep_all_samples <- !invert_groups && "All Samples" %in% unlist(groups, use.names = FALSE)
 
-  if (!is.null(samples)) {
-    if (length(samples) == 0) {
-      stop("No samples provided.")
-    }
+  wsp_data <- purrr::map(
+    wsp,
+    ~wsx_get_fcs_paths(.x,
+                       split = FALSE,
+                       filter_AllSamples = !keep_all_samples))
 
-    if (methods::is(samples, "list") && length(samples) != length(wsp) && length(samples) != 1) {
-      stop("list of samples has to have the same length as wsp or 1. Alternatively pass a vector of samples to use for all workspaces.")
-    } else if ((methods::is(samples, "list") && length(samples) == 1) || !methods::is(samples, "list")) {
-      if (!methods::is(samples, "list")) {
-        samples <- rep(list(samples), length(wsp)) # samples is vector
-      } else {
-        samples <- rep(samples, length(wsp))
+    if (!is.null(samples)) {
+      if (length(samples) == 0) {
+        stop("No samples provided.")
       }
-      if (invert_samples) {
-        samples <- purrr::map2(wsp_data, samples, ~ .x$FileName[which(!.x$FileName %in% .y)])
+
+      if (methods::is(samples, "list") && length(samples) != length(wsp) && length(samples) != 1) {
+        stop("list of samples has to have the same length as wsp or 1. Alternatively pass a vector of samples to use for all workspaces.")
       } else {
-        not_found_samples <- unlist(purrr::map2(wsp_data, samples, ~ .y[which(!.y %in% .x$FileName)]))
-        if (length(not_found_samples) > 0) {
-          message("samples not found: ", paste(not_found_samples, collapse = ", "))
+        # } else if ((methods::is(samples, "list") && length(samples) == 1) || !methods::is(samples, "list")) {
+
+        if (!methods::is(samples, "list")) {
+          samples <- rep(list(samples), length(wsp)) # samples is vector
+        } else if (length(samples) == 1) {
+          samples <- rep(samples, length(wsp))
         }
-        samples <- purrr::map2(wsp_data, samples, ~ .x$FileName[which(.x$FileName %in% .y)])
-        # empty elements are checked for below
+
+        if (invert_samples) {
+          samples <- purrr::map2(wsp_data, samples, ~ .x$FileName[which(!.x$FileName %in% .y)])
+        } else {
+          not_found_samples <- unlist(purrr::map2(wsp_data, samples, ~ .y[which(!.y %in% .x$FileName)]))
+          if (length(not_found_samples) > 0) {
+            message("samples not found: ", paste(not_found_samples, collapse = ", "))
+          }
+          samples <- purrr::map2(wsp_data, samples, ~ .x$FileName[which(.x$FileName %in% .y)])
+        }
+
       }
     }
-  }
 
-  if (!is.null(groups)) {
-    if (methods::is(groups, "list") && length(groups) != length(wsp) && length(groups) != 1) {
-      stop("list of groups has to have the same length as wsp or 1. Alternatively pass a vector of groups to use for all workspaces.")
-    } else if ((methods::is(groups, "list") && length(groups) == 1) || !methods::is(groups, "list")) {
+    if (!is.null(groups)) {
+      if (methods::is(groups, "list") && length(groups) != length(wsp) && length(groups) != 1) {
+        stop("list of groups has to have the same length as wsp or 1. Alternatively pass a vector of groups to use for all workspaces.")
+      }
+
       if (!methods::is(groups, "list")) {
-        groups <- rep(list(groups), length(wsp)) # groups is vector
-      } else {
+        groups <- rep(list(groups), length(wsp))
+      } else if (length(groups) == 1) {
         groups <- rep(groups, length(wsp))
       }
+
       if (invert_groups) {
         groups <- purrr::map2(wsp_data, groups, ~ .x$FlowJoGroup[which(!.x$FlowJoGroup %in% .y)])
       } else {
@@ -99,53 +113,61 @@ check_wsp_for_samples_and_groups <- function(wsp,
           message("groups not found: ", paste(not_found_groups, collapse = ", "))
         }
         groups <- purrr::map2(wsp_data, groups, ~ .x$FlowJoGroup[which(.x$FlowJoGroup %in% .y)])
-        # empty elements are checked for below
       }
+    } else if (is.null(samples)) {
+      groups <- purrr::map(wsp_data, ~ unique(.x$FlowJoGroup))
+    } else {
+      # Pick groups based on samples.
+      groups <- purrr::map2(wsp_data, samples, function(x, y) {
+        dplyr::filter(x, FileName %in% y) |>
+          dplyr::distinct(FlowJoGroup) |>
+          dplyr::pull(FlowJoGroup)
+      })
     }
-  } else if (is.null(samples)) {
-    groups <- purrr::map(wsp_data, ~unique(.x$FlowJoGroup))
-  } else {
-    # pick groups based on samples
-    groups <- purrr::map2(wsp_data, samples, function(x,y) {
-      dplyr::filter(x, FileName %in% y) |> dplyr::distinct(FlowJoGroup) |> dplyr::pull(FlowJoGroup)
-    })
-  }
 
-  # group now has values in any case, so samples can be populated
-  if (is.null(samples)) {
-    samples <- purrr::map2(wsp_data, groups, function(x,y) {
-      dplyr::filter(x, FlowJoGroup %in% y) |> dplyr::distinct(FileName) |> dplyr::pull(FileName)
-    })
-  }
+    # group now has values in any case, so samples can be populated
+    if (is.null(samples)) {
+      samples <- purrr::map2(wsp_data, groups, function(x,y) {
+        dplyr::filter(x, FlowJoGroup %in% y) |> dplyr::distinct(FileName) |> dplyr::pull(FileName)
+      })
+    }
 
-  if (!is.null(FCS.file.folder)) {
-    if (any(!dir.exists(FCS.file.folder))) {stop(paste(FCS.file.folder[which(!dir.exists(FCS.file.folder))], collapse = ", "), " not found.")}
-    if (length(FCS.file.folder) == 1) {FCS.file.folder <- rep(FCS.file.folder, length(wsp))}
-    if (length(FCS.file.folder) != length(wsp)) {stop("FCS.file.folder has to have the same length as wsp or 1.")}
-  }
+    if (!is.null(FCS.file.folder)) {
+      if (any(!dir.exists(FCS.file.folder))) {stop(paste(FCS.file.folder[which(!dir.exists(FCS.file.folder))], collapse = ", "), " not found.")}
+      if (length(FCS.file.folder) == 1) {FCS.file.folder <- rep(FCS.file.folder, length(wsp))}
+      if (length(FCS.file.folder) != length(wsp)) {stop("FCS.file.folder has to have the same length as wsp or 1.")}
+    }
 
-  # check zero length vector in list
-  # remove respective groups and wsp
-  if (any(lengths(samples) == 0)) {
-    inds <- lengths(samples) == 0
-    message("samples not found or left from wsp(s): ", paste(wsp[inds], collapse = ","))
-    wsp <- wsp[-inds]
-    groups <- groups[-inds]
-    FCS.file.folder <- FCS.file.folder[-inds]
-  }
-  if (any(lengths(groups) == 0)) {
-    inds <- lengths(groups) == 0
-    message("groups not found or left from wsp(s): ", paste(wsp[inds], collapse = ","))
-    wsp <- wsp[-inds]
-    samples <- samples[-inds]
-    FCS.file.folder <- FCS.file.folder[-inds]
-  }
 
-  if (length(wsp) == 0) {
-    stop("No workspace or samples left or found for import.")
-  }
+    # check zero length vector in list
+    # remove respective groups and wsp
+    if (any(lengths(samples) == 0)) {
+      inds <- lengths(samples) == 0
+      message("samples not found or left from wsp(s): ", paste(wsp[which(inds)], collapse = ","))
+      wsp <- wsp[!inds]
+      groups <- groups[!inds]
+      samples <- samples[!inds]
+      FCS.file.folder <- FCS.file.folder[!inds]
+    }
+    if (any(lengths(groups) == 0)) {
+      inds <- lengths(groups) == 0
+      message("groups not found or left from wsp(s): ", paste(wsp[which(inds)], collapse = ","))
+      wsp <- wsp[!inds]
+      groups <- groups[!inds]
+      samples <- samples[!inds]
+      FCS.file.folder <- FCS.file.folder[!inds]
+    }
 
-  return(list(groups = groups, samples = samples, FCS.file.folder = FCS.file.folder))
+    if (length(wsp) == 0) {
+      stop("No workspace or samples left or found for import.")
+    }
+
+    return(list(
+      wsp = wsp,
+      groups = groups,
+      samples = samples,
+      FCS.file.folder = FCS.file.folder
+    ))
 }
 
 get_smpl_df <- function(wsp,
@@ -162,20 +184,27 @@ get_smpl_df <- function(wsp,
   smpl <- do.call(rbind, lapply(seq_along(wsp), function(x) {
     y <- wsx_get_fcs_paths(wsp[x], split = F)
     names(y)[3:4] <- c("FlowJoFilePath", "FlowJoFileName")
-    y$FlowJoFilePath <- utils::URLdecode(y$FlowJoFilePath) # nice !!!
+    # y$FlowJoFilePath <- utils::URLdecode(y$FlowJoFilePath) # done in wsx_get_fcs_paths
     y$wsp <- wsp[x]
     y$FlowJoFileName <- basename(y$FlowJoFilePath) # redo this after urldecode
 
     # get keywords from wsp and generate fcs identities
-    kwlist <- wsx_get_keywords(wsp[x], return = c("data.frame", "vector"), keywords = fcskeywords)
+    kwlist <- wsx_get_keywords(
+      wsp[x],
+      return = c("data.frame", "vector"),
+      keywords = fcskeywords,
+      key_by = "sampleID"
+    )
 
-    fcs_ident <-
-      utils::stack(fcexpr:::get_fcs_identities(kwl = kwlist[["vec"]], allow_duplicates = T)) |>
-      dplyr::rename("identity" = values, "FlowJoFileName" = ind) |>
-      dplyr::mutate(FlowJoFileName = as.character(FlowJoFileName))
+    fcs_ident <- tibble::enframe(
+      fcexpr:::get_fcs_identities(
+        kwl = kwlist[["vec"]],
+        allow_duplicates = TRUE
+      ), name = "sampleID", value = "identity")
+
     y <- y |>
-      dplyr::left_join(fcs_ident, by = "FlowJoFileName") |>
-      dplyr::left_join(kwlist[["df2"]], by = "FlowJoFileName")
+      dplyr::left_join(fcs_ident, by = "sampleID") |>
+      dplyr::left_join(kwlist[["df2"]], by = "sampleID")
 
     if (!is.null(groups)) {
       if (invert_groups) {
@@ -217,7 +246,15 @@ get_smpl_df <- function(wsp,
     }
 
     # remove duplicate fcs files, e.g. same file in multiple groups
-    y <- dplyr::distinct(y, identity, .keep_all = T)
+    # y <- dplyr::distinct(y, identity, .keep_all = T)
+    missing_identity <- is.na(y$identity) | !nzchar(y$identity)
+
+    if (any(missing_identity)) {
+      affected <- unique(paste0(y$FlowJoFileName[missing_identity], " (sampleID ", y$sampleID[missing_identity], ")"))
+      stop("Missing FCS identity for selected samples: ", paste(affected, collapse = ", "), ". Check their workspace keywords.", call. = FALSE)
+    }
+
+    y <- dplyr::distinct(y, identity, .keep_all = TRUE)
 
     # check if files exist under flowjos path
     y$FlowJoFilePathExists <- file.exists(y$FlowJoFilePath)
@@ -229,44 +266,21 @@ get_smpl_df <- function(wsp,
                               return = "vector")
 
       local_fcs_files_df <-
-        utils::stack(fcexpr:::get_fcs_identities(kwl = kwl, allow_duplicates = T)) |>
-        dplyr::rename("identity" = values, "LocalFilePath" = ind) |>
+        tibble::enframe(fcexpr:::get_fcs_identities(kwl = kwl, allow_duplicates = T),
+                        name = "LocalFilePath", value = "identity") |>
         dplyr::filter(identity %in% y$identity) |>  # only consider fcs files that are present in flowjo
         dplyr::mutate(LocalFilePath = as.character(LocalFilePath)) |>
         dplyr::mutate(LocalFileName = basename(LocalFilePath))
 
-      ##test
-      #local_fcs_files_df <- rbind(local_fcs_files_df,local_fcs_files_df)
-      if (anyDuplicated(local_fcs_files_df$identity)) {
-        dups <- table(local_fcs_files_df$identity)[which(table(local_fcs_files_df$identity) > 1)]
-        message("Some local FCS files have same identities. They have been copied by the user.")# Will match with files in FlowJo based on identity and FileName.")
-        print(tibble::as_tibble(local_fcs_files_df) |> dplyr::filter(identity %in% names(dups)) |> dplyr::arrange(identity), n = Inf)
+      # Pick one local file per identity, preferring the workspace filename.
+      local_fcs_files_df <- local_fcs_files_df |>
+        dplyr::left_join(dplyr::select(y, identity, FlowJoFileName), by = "identity") |>
+        dplyr::mutate(filename_matches = dplyr::coalesce(LocalFileName == FlowJoFileName, FALSE)) |>
+        dplyr::arrange(identity, dplyr::desc(filename_matches), LocalFilePath) |>
+        dplyr::distinct(identity, .keep_all = TRUE) |>
+        dplyr::select(-FlowJoFileName, -filename_matches)
 
-        # check for duplicate FileName within groups of same identity
-        dup_FileName <-
-          local_fcs_files_df |>
-          dplyr::group_by(identity, LocalFileName) |>
-          dplyr::filter(dplyr::n() > 1) |>
-          dplyr::ungroup() |>
-          dplyr::arrange(identity)
-        if (nrow(dup_FileName) < 1) {
-          message("FCS files with equal identity also have same FileNames. Will pick one file arbitrarily for reading in those cases.")
-          message("Other FCS files are matched to FlowJo by identity and FileName.")
-          local_fcs_files_df <-
-            local_fcs_files_df |>
-            dplyr::distinct(identity, LocalFileName, .keep_all = T)
-        } else {
-          message("FCS files are matched to FlowJo by identity and FileName.")
-        }
-        # when y and local_fcs_files_df are joined now, additional rows should not arise
-        ## test
-        #local_fcs_files_df <- rbind(local_fcs_files_df, local_fcs_files_df[4,] |> dplyr::mutate(LocalFileName = "othername")) # filtered below by joining
-      }
-      nrowbefore <- nrow(y)
-      y <- dplyr::left_join(y, local_fcs_files_df, by = c("identity" = "identity")) # , "FlowJoFileName" = "LocalFileName"
-      if (nrowbefore != nrow(y)) {
-        message("Joining flowjo df and local df of fcs files caused new rows. This is a bug. Check.")
-      }
+      y <- dplyr::left_join(y, local_fcs_files_df, by = "identity")
       y$equal_FilePaths <- y$FlowJoFilePath == y$LocalFilePath
       y$equal_FileDirs <- dirname(y$FlowJoFilePath) == dirname(y$LocalFilePath)
 
@@ -320,13 +334,17 @@ get_smpl_df <- function(wsp,
     return(y)
   }))
 
+  if (is.null(smpl) || nrow(smpl) == 0L) {
+    message("No FCS files left after filtering and checking file paths.")
+    return(NULL)
+  }
+
   if (any(table(smpl$identity) > 1)) {
     message("Same FCS files found in multiple workspaces. This may cause problems. Provide samples argument as a list of vectors, one for each wsp and filter the duplicate files.")
     message(paste(names(table(smpl$identity))[which(table(smpl$identity) > 1)], collapse = ", "))
   }
 
-  smpl <-
-    smpl |>
+  smpl <- smpl |>
     dplyr::mutate(sampleID = as.numeric(sampleID)) |>
     dplyr::group_by(wsp) |>
     dplyr::arrange(sampleID, .by_group = T) |>

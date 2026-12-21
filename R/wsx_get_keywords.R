@@ -13,6 +13,7 @@
 #' @param ... ... additional argument to the lapply function; mainly mc.cores when parallel::mclapply is chosen
 #' @param samples FileName as on disk
 #' @param verbose print messages?
+#' @param key_by
 #'
 #' @return a list of data.frames. one list entry for each sample, each row of data.frame representing one keyword
 #' @export
@@ -42,11 +43,14 @@ wsx_get_keywords <- function(ws,
                              lapply_fun = lapply,
                              samples = NULL,
                              verbose = T,
+                             key_by = c("FlowJoFileName", "sampleID"),
                              ...) {
 
-  ws <- fcexpr:::check_ws(ws)
+  ws <- check_ws(ws)
   lapply_fun <- match.fun(lapply_fun)
-  return <- match.arg(arg = return, choices = c("data.frame", "vector"), several.ok = T)
+
+  key_by <- rlang::arg_match(key_by)
+  return <- rlang::arg_match(return, multiple = T)
 
   k_return <- lapply_fun(xml2::xml_children(xml2::xml_child(ws, "SampleList")), function(x) {
 
@@ -59,15 +63,12 @@ wsx_get_keywords <- function(ws,
 
     if (length(keys) == 0) {
       keys <- NULL
+    } else {
+      keys <- trimws(keys)
     }
 
-    keys <- trimws(keys)
-
     if ("data.frame" %in% return && !is.null(keys)) {
-      keysdf <- utils::stack(keys)
-      names(keysdf) <- c("value", "name")
-      keysdf <- keysdf[,c(2,1)]
-      keysdf$name <- as.character(keysdf$name)
+      keysdf <- tibble::enframe(keys)
       if (length(return) == 1) {
         return(keysdf)
       } else {
@@ -77,12 +78,25 @@ wsx_get_keywords <- function(ws,
     return(keys)
   }, ...)
 
-  names(k_return) <- basename(xml2::xml_attr(xml2::xml_child(xml2::xml_children(xml2::xml_child(ws, "SampleList")), "DataSet"), "uri"))
-  names(k_return) <- utils::URLdecode(names(k_return))
+  # names(k_return) <- basename(xml2::xml_attr(xml2::xml_child(xml2::xml_children(xml2::xml_child(ws, "SampleList")), "DataSet"), "uri"))
+  # names(k_return) <- utils::URLdecode(names(k_return))
+
+  datasets <- xml2::xml_child(xml2::xml_children(xml2::xml_child(ws, "SampleList")), "DataSet")
+  filenames <- utils::URLdecode(basename(xml2::xml_attr(datasets, "uri")))
+
+  names(k_return) <- if (key_by == "sampleID") {
+    ids <- xml2::xml_attr(datasets, "sampleID")
+    if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
+      stop("Workspace sampleIDs must be present and unique.")
+    }
+    ids
+  } else {
+    filenames
+  }
 
 
   if (!is.null(samples)) {
-    k_return <- k_return[which(names(k_return) %in% samples)]
+    k_return <- k_return[which(filenames %in% samples)]
 
     if (!length(k_return)) {
       if (verbose) {
@@ -98,11 +112,19 @@ wsx_get_keywords <- function(ws,
     k_return <- k_return[which(!duplicated(names(k_return)))]
   }
 
+  k_return <- purrr::compact(k_return)
+
+  if (!length(k_return)) {
+    stop("No samples contain the requested keywords.")
+  }
+
   if (length(return) == 2) {
     k_return <- purrr::list_flatten(k_return, name_spec = "{outer}")
     k_return <- list(vec = k_return[seq(1,length(k_return),2)],
                      df = k_return[seq(2,length(k_return),2)])
-    k_return[["df2"]] <- tidyr::pivot_wider(dplyr::bind_rows(k_return[["df"]], .id = "FlowJoFileName"))
+    k_return[["df2"]] <- tidyr::pivot_wider(
+      dplyr::bind_rows(k_return[["df"]], .id = key_by)
+    )
   }
   return(k_return)
 }

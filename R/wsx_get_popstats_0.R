@@ -28,10 +28,10 @@
 #'   ggraph::geom_node_label(ggplot2::aes(label = name))
 #' }
 wsx_get_popstats_0 <- function(ws,
-                              groups = NULL,
-                              invert_groups = F,
-                              return_stats = F,
-                              strip_data = T) {
+                               groups = NULL,
+                               invert_groups = F,
+                               return_stats = F,
+                               strip_data = T) {
   fcexpr:::.ensure_packages(c("igraph", "stringdist"))
   show_progress = F
   ws_raw <- ws
